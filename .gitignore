@@ -1,0 +1,9 @@
+.env
+node_modules/
+.netlify/
+__pycache__/
+.venv/
+data/raw/
+data/warehouse/
+data/quality_report.json
+.DS_Store

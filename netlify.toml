@@ -1,0 +1,20 @@
+[build]
+  publish = "frontend"
+  functions = "backend"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+[functions]
+  node_bundler = "esbuild"
+  included_files = ["ai/**"]
+
+[[redirects]]
+  from = "/api/vehicles"
+  to = "/.netlify/functions/vehicles"
+  status = 200
+
+[[redirects]]
+  from = "/api/briefing"
+  to = "/.netlify/functions/briefing"
+  status = 200

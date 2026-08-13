@@ -1,0 +1,15 @@
+{
+  "name": "sydney-moving",
+  "version": "1.0.0",
+  "description": "Live Sydney transit map with a data pipeline and an LLM network briefing",
+  "private": true,
+  "scripts": {
+    "dev": "netlify dev"
+  },
+  "dependencies": {
+    "gtfs-realtime-bindings": "^1.1.1"
+  },
+  "devDependencies": {
+    "netlify-cli": "^17.0.0"
+  }
+}

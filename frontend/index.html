@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sydney, moving — live vehicle positions</title>
+  <meta name="description"
+    content="Live positions of Sydney public transport vehicles, read straight from the Transport for NSW GTFS-Realtime feed.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap"
+    rel="stylesheet">
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+  <style>
+    :root {
+      --ink: #101820;
+      --ink-soft: #5a6470;
+      --line: #d8dee4;
+      --fresh: #1a7f4b;
+      --stale: #b56a00;
+      --broken: #c02525;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+    }
+
+    body {
+      font-family: Archivo, system-ui, sans-serif;
+      color: var(--ink);
+      overflow: hidden;
+    }
+
+    #map {
+      position: absolute;
+      inset: 0;
+    }
+
+    .panel {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      width: 320px;
+      max-width: calc(100vw - 40px);
+      max-height: calc(100vh - 40px);
+      overflow-y: auto;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      padding: 20px;
+      z-index: 2;
+    }
+
+    h1 {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      margin: 0 0 2px;
+    }
+
+    .sub {
+      font-size: 13px;
+      color: var(--ink-soft);
+      margin: 0 0 18px;
+    }
+
+    .readout {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 52px;
+      font-weight: 500;
+      line-height: 1;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .readout-label {
+      font-size: 12px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--ink-soft);
+      margin-top: 6px;
+    }
+
+    .modes {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 20px 0 16px;
+    }
+
+    .mode {
+      font: 500 12px/1 Archivo, sans-serif;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 8px 11px;
+      border: 1px solid var(--line);
+      border-radius: 3px;
+      background: #fff;
+      color: var(--ink-soft);
+      cursor: pointer;
+    }
+
+    .mode:hover {
+      border-color: var(--ink-soft);
+      color: var(--ink);
+    }
+
+    .mode:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
+
+    .mode[aria-pressed="true"] {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: #fff;
+    }
+
+    .briefing {
+      border-top: 1px solid var(--line);
+      margin-top: 4px;
+      padding-top: 14px;
+    }
+
+    .briefing h2 {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--ink-soft);
+      margin: 0 0 8px;
+    }
+
+    .briefing p {
+      font-size: 14px;
+      line-height: 1.5;
+      margin: 0;
+    }
+
+    .briefing .tag {
+      display: inline-block;
+      margin-top: 8px;
+      font: 400 11px/1 "IBM Plex Mono", monospace;
+      color: var(--ink-soft);
+    }
+
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font: 400 12px/1.4 "IBM Plex Mono", monospace;
+      color: var(--ink-soft);
+      border-top: 1px solid var(--line);
+      margin-top: 14px;
+      padding-top: 14px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--fresh);
+      flex: none;
+    }
+
+    .dot.stale {
+      background: var(--stale);
+    }
+
+    .dot.broken {
+      background: var(--broken);
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .dot {
+        animation: pulse 2.4s ease-in-out infinite;
+      }
+
+      @keyframes pulse {
+
+        0%,
+        100% {
+          opacity: 1;
+        }
+
+        50% {
+          opacity: 0.35;
+        }
+      }
+    }
+
+    .credit {
+      position: absolute;
+      bottom: 8px;
+      left: 20px;
+      font-size: 11px;
+      color: var(--ink-soft);
+      z-index: 2;
+    }
+
+    .credit a {
+      color: inherit;
+    }
+
+    @media (max-width: 640px) {
+      .panel {
+        top: 10px;
+        left: 10px;
+        right: 10px;
+        width: auto;
+        padding: 14px 16px;
+      }
+
+      .readout {
+        font-size: 38px;
+      }
+
+      .credit {
+        display: none;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div id="map"></div>
+
+  <div class="panel">
+    <h1>Sydney, moving</h1>
+    <p class="sub">Live vehicle positions from the Transport for NSW feed.</p>
+
+    <div class="readout" id="count">—</div>
+    <div class="readout-label">vehicles reporting</div>
+
+    <div class="modes" role="group" aria-label="Transport mode">
+      <button class="mode" data-mode="buses" aria-pressed="true">Buses</button>
+      <button class="mode" data-mode="ferries" aria-pressed="false">Ferries</button>
+      <button class="mode" data-mode="lightrail" aria-pressed="false">Light rail</button>
+      <button class="mode" data-mode="sydneytrains" aria-pressed="false">Trains</button>
+      <button class="mode" data-mode="metro" aria-pressed="false">Metro</button>
+    </div>
+
+    <div class="briefing">
+      <h2>Network briefing</h2>
+      <p id="briefing">Reading the network…</p>
+      <span class="tag" id="briefingSource"></span>
+    </div>
+
+    <div class="status">
+      <span class="dot" id="dot"></span>
+      <span id="status">Connecting…</span>
+    </div>
+  </div>
+
+  <p class="credit">Data &copy; Transport for NSW via the <a href="https://opendata.transport.nsw.gov.au/">Open Data
+      Hub</a>. Basemap &copy; CARTO, OpenStreetMap contributors.</p>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script>
+    const COLOURS = {
+      buses: "#0079c1",
+      ferries: "#5ab031",
+      lightrail: "#e4022d",
+      sydneytrains: "#f6891f",
+      metro: "#009b77",
+    };
+
+    let mode = "buses";
+    let timer = null;
+
+    const map = new maplibregl.Map({
+      container: "map",
+      style: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
+      center: [151.2093, -33.8688],
+      zoom: 11,
+      attributionControl: false,
+    });
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+
+    // A chevron drawn to canvas, so vehicles point the way they are travelling.
+    function chevron(colour) {
+      const size = 24;
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      ctx.beginPath();
+      ctx.moveTo(size / 2, 3);
+      ctx.lineTo(size - 5, size - 4);
+      ctx.lineTo(size / 2, size - 9);
+      ctx.lineTo(5, size - 4);
+      ctx.closePath();
+      ctx.fillStyle = colour;
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.9)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      return ctx.getImageData(0, 0, size, size);
+    }
+
+    map.on("load", () => {
+      for (const [key, colour] of Object.entries(COLOURS)) {
+        map.addImage("chev-" + key, chevron(colour));
+      }
+
+      map.addSource("vehicles", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+
+      map.addLayer({
+        id: "vehicles-dot",
+        type: "circle",
+        source: "vehicles",
+        filter: ["!", ["has", "bearing"]],
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 2.5, 15, 6],
+          "circle-color": COLOURS[mode],
+          "circle-stroke-width": 1,
+          "circle-stroke-color": "rgba(255,255,255,0.9)",
+        },
+      });
+
+      map.addLayer({
+        id: "vehicles-arrow",
+        type: "symbol",
+        source: "vehicles",
+        filter: ["has", "bearing"],
+        layout: {
+          "icon-image": "chev-" + mode,
+          "icon-rotate": ["get", "bearing"],
+          "icon-rotation-alignment": "map",
+          "icon-allow-overlap": true,
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 9, 0.35, 15, 0.8],
+        },
+      });
+
+      map.on("click", "vehicles-arrow", (e) => {
+        const p = e.features[0].properties;
+        new maplibregl.Popup({ closeButton: false })
+          .setLngLat(e.lngLat)
+          .setHTML(
+            '<div style="font:500 13px Archivo,sans-serif">Route ' + (p.route || "unknown") + "</div>" +
+            '<div style="font:400 12px \'IBM Plex Mono\',monospace;color:#5a6470">' + p.id + "</div>"
+          )
+          .addTo(map);
+      });
+      map.on("mouseenter", "vehicles-arrow", () => (map.getCanvas().style.cursor = "pointer"));
+      map.on("mouseleave", "vehicles-arrow", () => (map.getCanvas().style.cursor = ""));
+
+      refresh();
+      loadBriefing();
+    });
+
+    function setStatus(text, state) {
+      document.getElementById("status").textContent = text;
+      document.getElementById("dot").className = "dot" + (state ? " " + state : "");
+    }
+
+    async function refresh() {
+      clearTimeout(timer);
+      try {
+        const response = await fetch("/api/vehicles?mode=" + mode);
+        const data = await response.json();
+
+        if (!response.ok) {
+          setStatus(data.error || "Feed unavailable", "broken");
+        } else {
+          const features = data.vehicles.map((v) => ({
+            type: "Feature",
+            geometry: { type: "Point", coordinates: [v.lon, v.lat] },
+            properties: v.bearing == null
+              ? { id: v.id, route: v.route }
+              : { id: v.id, route: v.route, bearing: v.bearing },
+          }));
+
+          map.getSource("vehicles").setData({ type: "FeatureCollection", features });
+          document.getElementById("count").textContent = data.count.toLocaleString("en-AU");
+
+          // Feed age is the honest health signal, so show it rather than hide it.
+          const age = data.feedTimestamp ? data.fetchedAt - data.feedTimestamp : null;
+          if (age == null) setStatus("Updated just now", null);
+          else if (age > 120) setStatus("Feed is " + Math.round(age / 60) + " min behind", "broken");
+          else if (age > 45) setStatus("Feed is " + age + "s behind", "stale");
+          else setStatus("Feed current, " + age + "s old", null);
+        }
+      } catch (error) {
+        setStatus("Cannot reach the server", "broken");
+      }
+      timer = setTimeout(refresh, 15000);
+    }
+
+    async function loadBriefing() {
+      try {
+        const response = await fetch("/api/briefing");
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error);
+        document.getElementById("briefing").textContent = data.briefing;
+        document.getElementById("briefingSource").textContent =
+          data.source === "model"
+            ? "written by claude from live aggregates · refreshes every 5 min"
+            : "computed from live aggregates · refreshes every 5 min";
+      } catch (error) {
+        document.getElementById("briefing").textContent = "Briefing unavailable right now.";
+      }
+      setTimeout(loadBriefing, 300000);
+    }
+
+    document.querySelectorAll(".mode").forEach((button) => {
+      button.addEventListener("click", () => {
+        document.querySelectorAll(".mode").forEach((b) => b.setAttribute("aria-pressed", "false"));
+        button.setAttribute("aria-pressed", "true");
+        mode = button.dataset.mode;
+
+        map.setPaintProperty("vehicles-dot", "circle-color", COLOURS[mode]);
+        map.setLayoutProperty("vehicles-arrow", "icon-image", "chev-" + mode);
+        document.getElementById("count").textContent = "—";
+        setStatus("Loading…", null);
+        refresh();
+      });
+    });
+
+    // Don't hammer the feed from a background tab.
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) clearTimeout(timer);
+      else refresh();
+    });
+  </script>
+</body>
+
+</html>
